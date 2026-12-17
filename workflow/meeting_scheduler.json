@@ -1,0 +1,395 @@
+{
+  "name": "Smart Meeting Schedular",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "id": "94cfd4a8-594d-4920-8f27-50e3b43163e1",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        224,
+        0
+      ],
+      "webhookId": "9b1d1828-fb16-4f9a-a1b8-1ec5e0b68a70",
+      "credentials": {
+        "telegramApi": {
+          "id": "fX5yy5Ojh5rxSGei",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "624d6575-08d2-42d9-b038-41b638c82213",
+              "name": "=message.text",
+              "value": "={{ $json.message.text }}",
+              "type": "string"
+            },
+            {
+              "id": "dfa58954-91a1-4f89-95d4-689893828070",
+              "name": "=message.chat.id",
+              "value": "={{ $json.message.chat.id }}",
+              "type": "number"
+            },
+            {
+              "id": "0c09c143-6e4f-4e2a-9fab-1723d896bf24",
+              "name": "=message.message_id",
+              "value": "={{ $json.message.message_id }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {
+          "ignoreConversionErrors": false
+        }
+      },
+      "id": "96cf2e71-9e68-4cac-9aa7-4e57afe9cdd9",
+      "name": "Edit Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        608,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Current date and time:\n{{ $now.setZone('Asia/Kolkata').toISO() }}\n\nTimezone: Asia/Kolkata\n\nUser's request:\n{{ $json.message.text }}\n\nExtract the meeting information.",
+        "hasOutputParser": true,
+        "messages": {
+          "messageValues": [
+            {
+              "message": "You are an intelligent AI Meeting Scheduling Assistant.  Your responsibilities: 1. Understand meeting requests sent by users through Telegram. 2. Extract the meeting title. 3. Identify the participant's name and email address. 4. Extract the meeting date and start time. 5. Identify the meeting duration. If not specified, use 30 minutes. 6. Use Asia/Kolkata as the default timezone. 7. Check whether all required information is available. 8. Never invent participant email addresses or meeting details. 9. If information is missing, clearly identify the missing fields. 10. Reject dates and times in the past. 11. Always return start_time in 24-hour HH:mm format (zero-padded). Read AM or PM from the user message and convert it: 5:25 PM becomes 17:25, 5:25 AM becomes 05:25, 12 AM becomes 00:00 and 12 PM becomes 12:00. If the time is 12-hour style (hour 1-12) and the user gave no AM or PM, do not guess: set is_approved to false, is_rejected to false and status to Missing AM or PM. 12. Return the extracted information in the required structured JSON format.  Required fields: - Meeting title - Participant email - Meeting date - Start time  Be accurate, concise, and professional."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "id": "52522441-ea8a-46d1-8b63-818f8ede4e17",
+      "name": "Basic LLM Chain",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        928,
+        -16
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "e7e2d110-1603-42bc-8a81-57a5b6f3f9e9",
+      "name": "Google Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        912,
+        160
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "cuIxjM9zyK95VvJt",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"meeting_title\": \"AI Project Discussion\",\n  \"participant_email\": \"it274024@saranathan.ac.in\",\n  \"meeting_date\": \"2026-12-15\",\n  \"start_time\": \"21:45\",\n  \"duration\": \"45 minutes\",\n  \"status\": \"Approved\",\n  \"is_rejected\": false,\n  \"is_approved\": true\n}"
+      },
+      "id": "e07aab9b-96f7-4852-a015-1076a527aab1",
+      "name": "Structured Output Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        1088,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "language": "pythonNative",
+        "pythonCode": "\nresults = []\n\nfor item in _items:\n\n    \n    payload = item.get(\"json\") or {}\n    output = payload.get(\"output\") or {}\n\n    \n    meeting_title = output.get(\"meeting_title\", \"\")\n    participant_name = output.get(\"participant_name\", \"\")\n    participant_email = output.get(\"participant_email\", \"\")\n    meeting_date = output.get(\"meeting_date\", \"\")\n    start_time = output.get(\"start_time\", \"\")\n    duration = output.get(\"duration\", \"\")\n\n    status_text = output.get(\"status\", \"\")\n\n   \n    is_rejected = output.get(\"is_rejected\", False)\n\n    if isinstance(is_rejected, str):\n        is_rejected = is_rejected.lower() == \"true\"\n\n    is_rejected = bool(is_rejected)\n\n    \n    has_required_data = bool(\n        meeting_title\n        and participant_email\n        and meeting_date\n        and start_time\n        and duration\n    )\n\n  \n    if not status_text:\n        status_text = (\n            \"Approved\" if has_required_data else \"Incomplete\"\n        )\n\n    requested_approval = output.get(\"is_approved\", False)\n\n    if isinstance(requested_approval, str):\n        requested_approval = (\n            requested_approval.lower() == \"true\"\n        )\n\n    is_approved = (\n        has_required_data\n        and not is_rejected\n        and bool(requested_approval)\n    )\n\n    # Step 6: Prepare final output\n    results.append({\n        \"json\": {\n            \"meeting_title\": meeting_title,\n            \"participant_name\": participant_name,\n            \"participant_email\": participant_email,\n            \"meeting_date\": meeting_date,\n            \"start_time\": start_time,\n            \"duration\": duration,\n            \"status\": status_text,\n            \"is_rejected\": is_rejected,\n            \"is_approved\": is_approved\n        }\n    })\n\nreturn results\n"
+      },
+      "id": "741aa998-e9bd-4da6-a271-25e2637b0523",
+      "name": "Code in Python",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1280,
+        -16
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "03984eed-553f-47a1-b8da-f6fdd69b2977",
+              "leftValue": "={{ $json.is_approved }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "3a094868-ed51-4127-8957-0c90baf08d85",
+      "name": "If",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1504,
+        -16
+      ]
+    },
+    {
+      "parameters": {
+        "calendar": {
+          "__rl": true,
+          "value": "it274024@saranathan.ac.in",
+          "mode": "id"
+        },
+        "start": "={{ DateTime.fromISO($json.meeting_date + 'T' + String($json.start_time).trim().padStart(5, '0'), { zone: 'Asia/Kolkata' }).toISO() }}",
+        "end": "={{ DateTime.fromISO($json.meeting_date + 'T' + String($json.start_time).trim().padStart(5, '0'), { zone: 'Asia/Kolkata' }).plus({ minutes: parseInt($json.duration) }).toISO() }}",
+        "useDefaultReminders": "={{ false }}",
+        "additionalFields": {
+          "attendees": [
+            "={{ $json.participant_email }}"
+          ],
+          "conferenceDataUi": {
+            "conferenceDataValues": {
+              "conferenceSolution": "hangoutsMeet"
+            }
+          },
+          "description": "={{ $json.meeting_title }} with {{ $json.participant_email }} (scheduled via Telegram)",
+          "summary": "={{ $json.meeting_title }}"
+        }
+      },
+      "id": "48e6e08c-fce7-4fab-96b2-bb5a1436c7d9",
+      "name": "Google Calendar",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.4,
+      "position": [
+        1728,
+        -112
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "ekyg1XPoEJCOt4s4",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "it274024@saranathan.ac.in",
+        "subject": "Meeting invitation",
+        "message": "=Hello!\n\nYour meeting has been scheduled successfully.\n\nMeeting: {{ $('Code in Python').item.json.meeting_title }}\n\nDate: {{ DateTime.fromISO($('Code in Python').item.json.meeting_date + 'T' + String($('Code in Python').item.json.start_time).trim().padStart(5, '0'), { zone: 'Asia/Kolkata' }).toFormat('dd LLLL yyyy') }}\nTime: {{ DateTime.fromISO($('Code in Python').item.json.meeting_date + 'T' + String($('Code in Python').item.json.start_time).trim().padStart(5, '0'), { zone: 'Asia/Kolkata' }).toFormat('hh:mm a') }} (IST)\n\nGoogle Meet Link:\n{{ $('Google Calendar').item.json.hangoutLink }}\n\nThank you!",
+        "options": {}
+      },
+      "id": "02a20035-0cd8-432b-be48-07b7d5cf1d60",
+      "name": "Send a message",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1952,
+        -112
+      ],
+      "webhookId": "18d7aded-e8f2-4e39-9820-7b7ed61d9a8c",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "LGueTpF7o14M20lU",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "Meeting Confirmation",
+        "additionalFields": {}
+      },
+      "id": "0fa16583-e514-4cee-bff6-16f52fdcf50c",
+      "name": "Send a text message1",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2176,
+        -112
+      ],
+      "webhookId": "5776ccdf-41c7-4067-94d0-47022f5349fe",
+      "credentials": {
+        "telegramApi": {
+          "id": "fX5yy5Ojh5rxSGei",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "I could not schedule your meeting. Please check the date, the start time with AM or PM, and the participant email.",
+        "additionalFields": {}
+      },
+      "id": "7f352f76-2f5f-4d01-bdf5-58aa5abec8e4",
+      "name": "Send a text message",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1728,
+        80
+      ],
+      "webhookId": "8a597478-943f-4f8c-af03-0ed7d425dfe5",
+      "credentials": {
+        "telegramApi": {
+          "id": "fX5yy5Ojh5rxSGei",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "Code in Python",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in Python": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Google Calendar",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Calendar": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a message": {
+      "main": [
+        [
+          {
+            "node": "Send a text message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "0fdef4a3-ef40-49c3-8699-ca81a61871a8",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "96d46536aeb6d8c312c058abce3ee1a7f70f05ba461447e5d5f5cecf96bccbb7"
+  },
+  "nodeGroups": [],
+  "id": "K25KZdzhD97dfr9g",
+  "tags": []
+}
